@@ -7,13 +7,14 @@ local Accents = game:GetService("ReplicatedStorage"):WaitForChild("Assets"):Wait
 local SAVE_FILE = "AccentNames.json"
 local HttpService = game:GetService("HttpService")
 
-local saved = { newName = "", newLB = "", gradIndex = 7 }
+local saved = { newName = "", newLB = "", slot = "", gradIndex = 7 }
 if type(isfile) == "function" and type(readfile) == "function" and isfile(SAVE_FILE) then
 	pcall(function()
 		local decoded = HttpService:JSONDecode(readfile(SAVE_FILE))
 		if type(decoded) == "table" then
 			saved.newName = tostring(decoded.newName or "")
 			saved.newLB = tostring(decoded.newLB or decoded.newName or "")
+			saved.slot = tostring(decoded.slot or "")
 			saved.gradIndex = tonumber(decoded.gradIndex) or 7
 		end
 	end)
@@ -33,10 +34,13 @@ local colors = {Color3.fromRGB(120, 0, 255), Color3.fromRGB(220, 240, 255), Colo
 
 local charTargets = {}
 local lbTargets = {}
+local slotTargets = {}
 local originalCharText = nil
 local originalLBTexts = setmetatable({}, {__mode = "k"})
+local originalSlotTexts = setmetatable({}, {__mode = "k"})
 local lastAppliedName = saved.newName
 local lastAppliedLB = saved.newLB
+local lastAppliedSlot = saved.slot
 local gradConn = nil
 
 local function loopCol(t)
@@ -48,17 +52,28 @@ end
 local function collectTargets()
 	table.clear(charTargets)
 	table.clear(lbTargets)
+	table.clear(slotTargets)
 
 	local topbar = PG:FindFirstChild("TopbarGui")
 	local infoFrame = topbar and topbar:FindFirstChild("Container") and topbar.Container:FindFirstChild("InfoFrame")
 	if infoFrame then
 		for _, v in ipairs(infoFrame:GetChildren()) do
-			local charLbl = v:FindFirstChild("Character")
-			if v.Name == "CharacterInfo" and charLbl and charLbl:IsA("TextLabel") and charLbl.Text ~= "" then
-				if not originalCharText then
-					originalCharText = charLbl.Text
+			if v.Name == "CharacterInfo" then
+				local charLbl = v:FindFirstChild("Character")
+				if charLbl and charLbl:IsA("TextLabel") and charLbl.Text ~= "" then
+					if not originalCharText then
+						originalCharText = charLbl.Text
+					end
+					table.insert(charTargets, charLbl)
 				end
-				table.insert(charTargets, charLbl)
+
+				local slotLbl = v:FindFirstChild("Slot") or v:FindFirstChild("SlotName") or v:FindFirstChild("SlotLabel")
+				if slotLbl and slotLbl:IsA("TextLabel") then
+					if originalSlotTexts[slotLbl] == nil then
+						originalSlotTexts[slotLbl] = slotLbl.Text
+					end
+					table.insert(slotTargets, slotLbl)
+				end
 			end
 		end
 	end
@@ -83,6 +98,16 @@ local function collectTargets()
 					end
 					table.insert(lbTargets, pLbl)
 				end
+
+				if inner then
+					local lbSlot = inner:FindFirstChild("Slot") or inner:FindFirstChild("SlotName")
+					if lbSlot and lbSlot:IsA("TextLabel") and (matchByCache or matchByChar or matchBySaved or matchByLastLB or matchByLastName or matchByPlayer) then
+						if originalSlotTexts[lbSlot] == nil then
+							originalSlotTexts[lbSlot] = lbSlot.Text
+						end
+						table.insert(slotTargets, lbSlot)
+					end
+				end
 			end
 		end
 	end
@@ -96,6 +121,11 @@ local function applyNames()
 		for _, lbl in ipairs(charTargets) do
 			lbl.Text = charText
 			lbl:SetAttribute("CharacterName", charText)
+			if saved.slot ~= "" then
+				lbl:SetAttribute("Slot", saved.slot)
+			elseif lastAppliedSlot ~= "" then
+				lbl:SetAttribute("Slot", nil)
+			end
 		end
 	end
 
@@ -108,11 +138,24 @@ local function applyNames()
 		if lbText then
 			lbl.Text = lbText
 			lbl:SetAttribute("CharacterName", lbText)
+			if saved.slot ~= "" then
+				lbl:SetAttribute("Slot", saved.slot)
+			elseif lastAppliedSlot ~= "" then
+				lbl:SetAttribute("Slot", nil)
+			end
+		end
+	end
+
+	for _, lbl in ipairs(slotTargets) do
+		local slotText = saved.slot ~= "" and saved.slot or originalSlotTexts[lbl]
+		if slotText then
+			lbl.Text = slotText
 		end
 	end
 
 	lastAppliedName = saved.newName
 	lastAppliedLB = saved.newLB
+	lastAppliedSlot = saved.slot
 end
 
 local function setGrad(name)
@@ -174,8 +217,8 @@ setBtn.Parent = gui
 Instance.new("UICorner", setBtn).CornerRadius = UDim.new(0, 6)
 
 local panel = Instance.new("Frame")
-panel.Size = UDim2.new(0, 270, 0, 192)
-panel.Position = UDim2.new(0, 82, 1, -250)
+panel.Size = UDim2.new(0, 270, 0, 234)
+panel.Position = UDim2.new(0, 82, 1, -292)
 panel.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
 panel.Visible = false
 panel.Parent = gui
@@ -217,6 +260,19 @@ gradBtn.TextSize = 13
 gradBtn.Text = "Grad: " .. grads[idx]
 gradBtn.Parent = panel
 Instance.new("UICorner", gradBtn).CornerRadius = UDim.new(0, 6)
+
+local slotBox = Instance.new("TextBox")
+slotBox.Size = UDim2.new(1, -20, 0, 32)
+slotBox.Position = UDim2.new(0, 10, 0, 132)
+slotBox.BackgroundColor3 = Color3.fromRGB(48, 48, 48)
+slotBox.TextColor3 = Color3.new(1, 1, 1)
+slotBox.PlaceholderText = "Slot (e.g. Slot 1)"
+slotBox.Text = saved.slot
+slotBox.ClearTextOnFocus = false
+slotBox.Font = Enum.Font.Gotham
+slotBox.TextSize = 13
+slotBox.Parent = panel
+Instance.new("UICorner", slotBox).CornerRadius = UDim.new(0, 6)
 
 local applyBtn = Instance.new("TextButton")
 applyBtn.Size = UDim2.new(0.5, -14, 0, 34)
@@ -260,6 +316,7 @@ end)
 applyBtn.MouseButton1Click:Connect(function()
 	saved.newName = nameBox.Text:match("^%s*(.-)%s*$") or ""
 	saved.newLB = lbBox.Text:match("^%s*(.-)%s*$") or ""
+	saved.slot = slotBox.Text:match("^%s*(.-)%s*$") or ""
 	saved.gradIndex = idx
 	persistNames()
 	applyNames()
@@ -270,8 +327,10 @@ end)
 clearBtn.MouseButton1Click:Connect(function()
 	saved.newName = ""
 	saved.newLB = ""
+	saved.slot = ""
 	nameBox.Text = ""
 	lbBox.Text = ""
+	slotBox.Text = ""
 	persistNames()
 	applyNames()
 	setGrad(grads[idx])
